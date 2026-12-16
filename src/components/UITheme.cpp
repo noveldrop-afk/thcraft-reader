@@ -40,6 +40,14 @@ bool UITheme::hasThcraftHome() { return SETTINGS.uiTheme == CrossPointSettings::
 
 bool UITheme::hasSakuraHome() { return SETTINGS.uiTheme == CrossPointSettings::SAKURA; }
 
+bool UITheme::hasLedgerHome() { return SETTINGS.uiTheme == CrossPointSettings::LEDGER; }
+
+bool UITheme::hasTodayHome() { return SETTINGS.uiTheme == CrossPointSettings::TODAY; }
+
+bool UITheme::hasCalendarHome() { return SETTINGS.uiTheme == CrossPointSettings::CALENDAR; }
+
+bool UITheme::hasShelfHome() { return SETTINGS.uiTheme == CrossPointSettings::SHELF; }
+
 void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
@@ -54,8 +62,13 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       break;
     case CrossPointSettings::UI_THEME::COVER_GRID:
     case CrossPointSettings::UI_THEME::SAKURA:
+    case CrossPointSettings::UI_THEME::LEDGER:
+    case CrossPointSettings::UI_THEME::TODAY:
+    case CrossPointSettings::UI_THEME::CALENDAR:
+    case CrossPointSettings::UI_THEME::SHELF:
     case CrossPointSettings::UI_THEME::LYRA: {
-      // The cover and Sakura homes own their screens; other screens retain Lyra styling.
+      // The cover, Sakura, Ledger, Today, Calendar and Shelf homes own their screens;
+      // other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
       if (!theme) {
         LOG_ERR("UI", "OOM: Lyra theme");

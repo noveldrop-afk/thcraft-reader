@@ -46,6 +46,7 @@
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
+#include "ReadingLogStore.h"
 #include "ReadingStatsStore.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
@@ -790,6 +791,7 @@ void setup() {
   timezones::applyToClock();
   RECENT_BOOKS.loadFromFile();
   READING_STATS.loadFromFile();
+  READING_LOG.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
   OPDS_STORE.loadFromFile();

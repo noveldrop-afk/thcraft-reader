@@ -45,6 +45,10 @@ class UITheme {
   static bool hasCoverGridHome();
   static bool hasThcraftHome();
   static bool hasSakuraHome();
+  static bool hasLedgerHome();
+  static bool hasTodayHome();
+  static bool hasCalendarHome();
+  static bool hasShelfHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
   void setTheme(CrossPointSettings::UI_THEME type);

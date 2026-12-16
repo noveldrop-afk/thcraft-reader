@@ -22,6 +22,7 @@ class ReaderActivity : public Activity {
   std::unique_ptr<EndOfBookOptions> endOfBookOptions;
   std::atomic<bool> endOfBookOptionsReady{false};
   ReaderSession readerSession;
+  uint32_t readingLogPending = 0;  // seconds not yet written to READING_LOG (home themes)
   std::atomic<bool> pageRendered{false};
   bool bookRemembered = false;
   bool bookFontOpen = false;  // this reader opened the BookFont scope

@@ -21,6 +21,7 @@
 #include "CrossPointState.h"
 #include "EpubReaderActivity.h"
 #include "ReaderUtils.h"
+#include "ReadingLogStore.h"
 #include "ReadingStatsStore.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
@@ -249,6 +250,11 @@ void ReaderActivity::persistRecentProgress() {
 
 void ReaderActivity::flushReaderSession() {
   persistRecentProgress();
+  // One write per flush: addReading() saves the log file.
+  if (readingLogPending > 0) {
+    READING_LOG.addReading(readingLogPending);
+    readingLogPending = 0;
+  }
   // Dated at its end: the start may predate a clock sync made during the session.
   if (readerSession.isEmitWorthy()) READING_STATS.addSession(trustedtime::trustedNow());
   READING_STATS.saveIfDirty();
@@ -411,7 +417,10 @@ void ReaderActivity::noteRenderComplete() {
   readerSession.onRenderComplete(millis(), now, progressBp);
   // The session credits a page on the next forward turn, 2 s .. 30 min each; record what it accepted.
   const uint32_t credited = readerSession.durationSeconds() - before;
-  if (credited > 0) READING_STATS.addActiveSeconds(now, credited);
+  if (credited > 0) {
+    READING_STATS.addActiveSeconds(now, credited);
+    readingLogPending += credited;
+  }
 
   lastProgressBp = std::clamp(progressBp, 0, 10000);
   if (!currentChapter(lastChapter, lastChapterCount)) lastChapter = lastChapterCount = 0;

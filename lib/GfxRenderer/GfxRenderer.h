@@ -345,6 +345,11 @@ class GfxRenderer {
   void fillRoundedRect(int x, int y, int width, int height, int cornerRadius, Color color) const;
   void fillRoundedRect(int x, int y, int width, int height, int cornerRadius, bool roundTopLeft, bool roundTopRight,
                        bool roundBottomLeft, bool roundBottomRight, Color color) const;
+  // A circle inscribed in the square at (x, y) with the given diameter.
+  void fillCircle(int x, int y, int diameter, Color color) const;
+  // The same circle's outline, lineWidth thick, drawn inward. It takes a Color,
+  // unlike the other outlines, so a ring can be gray.
+  void drawCircle(int x, int y, int diameter, int lineWidth, Color color) const;
   void drawImage(const uint8_t bitmap[], int x, int y, int width, int height) const;
   void drawIcon(const uint8_t bitmap[], int x, int y, int size) const;
   bool drawBitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight, float cropX = 0, float cropY = 0,

@@ -209,6 +209,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_GRID = 4,
     THCRAFT = 5,  // fork-only; keep this value on upstream merges
     SAKURA = 6,   // fork-only; keep this value on upstream merges
+    // Home themes ported from thtop. Values 7-10 (thtop used 5-8, which THCRAFT/SAKURA already own).
+    LEDGER = 7,
+    TODAY = 8,
+    CALENDAR = 9,
+    SHELF = 10,
     UI_THEME_COUNT
   };
 

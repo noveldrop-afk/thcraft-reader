@@ -294,7 +294,11 @@ inline constexpr ThemeOption THEME_OPTIONS[] = {{StrId::STR_THEME_CLASSIC, Cross
                                                 {StrId::STR_THEME_ROUNDEDRAFF, CrossPointSettings::ROUNDEDRAFF},
                                                 {StrId::STR_THEME_COVER_GRID, CrossPointSettings::COVER_GRID},
                                                 {StrId::STR_THEME_THCRAFT, CrossPointSettings::THCRAFT},
-                                                {StrId::STR_THEME_SAKURA, CrossPointSettings::SAKURA}};
+                                                {StrId::STR_THEME_SAKURA, CrossPointSettings::SAKURA},
+                                                {StrId::STR_THEME_LEDGER, CrossPointSettings::LEDGER},
+                                                {StrId::STR_THEME_TODAY, CrossPointSettings::TODAY},
+                                                {StrId::STR_THEME_CALENDAR, CrossPointSettings::CALENDAR},
+                                                {StrId::STR_THEME_SHELF, CrossPointSettings::SHELF}};
 
 inline bool themeOptionShown(const ThemeOption& option) {
   return option.value != CrossPointSettings::COVER_GRID || UITheme::supportsCoverGrid();

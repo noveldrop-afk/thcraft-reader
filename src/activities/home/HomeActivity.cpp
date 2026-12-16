@@ -15,6 +15,7 @@
 #include <Xtc.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <vector>
 
@@ -207,8 +208,25 @@ void HomeActivity::onEnter() {
     // Screen-lifetime interaction tables and component properties exceed the stack budget.
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
+  } else if (UITheme::hasLedgerHome()) {
+    ledgerHome = makeUniqueNoThrow<LedgerHome>();
+    if (!ledgerHome) LOG_ERR("HOME", "OOM: ledger home; using standard home");
+  } else if (UITheme::hasTodayHome()) {
+    todayHome = makeUniqueNoThrow<TodayHome>();
+    if (!todayHome) LOG_ERR("HOME", "OOM: today home; using standard home");
+  } else if (UITheme::hasCalendarHome()) {
+    calendarHome = makeUniqueNoThrow<CalendarHome>();
+    if (!calendarHome) LOG_ERR("HOME", "OOM: calendar home; using standard home");
+  } else if (UITheme::hasShelfHome()) {
+    shelfHome = makeUniqueNoThrow<ShelfHome>();
+    if (!shelfHome) LOG_ERR("HOME", "OOM: shelf home; using standard home");
   }
-  loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+  loadRecentBooks(coverGridUi    ? CoverGridHomeUi::MAX_BOOKS
+                  : ledgerHome   ? LedgerHome::MAX_BOOKS
+                  : todayHome    ? TodayHome::MAX_BOOKS
+                  : calendarHome ? CalendarHome::MAX_BOOKS
+                  : shelfHome    ? ShelfHome::maxBooks(renderer)
+                                 : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) fillCoverGridFromLibrary();
   resolveCoverPaths();
@@ -236,6 +254,10 @@ void HomeActivity::onExit() {
   Activity::onExit();
 
   coverGridUi.reset();
+  ledgerHome.reset();
+  todayHome.reset();
+  calendarHome.reset();
+  shelfHome.reset();
 
   // Free the stored cover buffer if any
   freeCoverBuffer();
@@ -280,6 +302,9 @@ void HomeActivity::freeCoverBuffer() {
 
 void HomeActivity::loop() {
   const int menuCount = getMenuItemCount();
+  // The calendar clock redraws on each new minute; this is not user activity,
+  // so auto-sleep still runs on schedule.
+  if (calendarHome && firstRenderDone && calendarHome->needsRedraw()) requestUpdate();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
   auto activateSelection = [this] {
@@ -327,6 +352,26 @@ void HomeActivity::loop() {
   }
 
   const auto swipe = mappedInput.wasSwipe();
+  // Ledger swipes turn the in-progress list a page at a time when it overflows.
+  if (ledgerHome && (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down)) {
+    const int paged = ledgerHome->pageList(selectorIndex, swipe == MappedInputManager::SwipeDir::Up ? 1 : -1);
+    if (paged >= 0) {
+      selectorIndex = paged;
+      requestUpdate();
+      return;
+    }
+  }
+  // Shelf swipes left and right turn the recent row a page; a left-edge back
+  // swipe stays Back, which opens the last book below.
+  if (shelfHome && !mappedInput.wasBackGesture() &&
+      (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right)) {
+    const int paged = shelfHome->turnPage(selectorIndex, swipe == MappedInputManager::SwipeDir::Left ? 1 : -1);
+    if (paged >= 0) {
+      selectorIndex = paged;
+      requestUpdate();
+    }
+    return;
+  }
   if (swipe == MappedInputManager::SwipeDir::Up) {
     selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
     requestUpdate();
@@ -343,6 +388,27 @@ void HomeActivity::loop() {
   // files missing from the SD card).
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading && !recentBooks.empty()) {
     onRecentBookSelected(recentBooks[0].path);
+    return;
+  }
+
+  if (hasThemeHome()) {
+    int x = 0;
+    int y = 0;
+    if (mappedInput.wasScreenTapped(x, y)) {
+      const int touched = ledgerHome     ? ledgerHome->hitTest(x, y)
+                          : calendarHome ? calendarHome->hitTest(x, y)
+                          : shelfHome    ? shelfHome->hitTest(x, y)
+                                         : todayHome->hitTest(x, y);
+      if (touched >= 0 && touched < menuCount) {
+        selectorIndex = touched;
+        haptic_feedback::touchAction();
+        activateSelection();
+      } else if (calendarHome && calendarHome->selectDayAt(x, y)) {
+        requestUpdate();
+      }
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) activateSelection();
     return;
   }
 
@@ -452,6 +518,10 @@ void HomeActivity::render(RenderLock&&) {
   const Rect content = UITheme::getInstance().getContentArea(renderer);
 
   renderer.clearScreen();
+  if (hasThemeHome()) {
+    renderThemeHome();
+    return;
+  }
   if (coverGridUi) {
     const auto drawGrid = [&] {
       renderer.clearScreen();
@@ -552,6 +622,87 @@ void HomeActivity::render(RenderLock&&) {
     recentsLoading = true;
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
     if (loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight)) requestUpdate();
+  }
+}
+
+void HomeActivity::loadThemeHomeCoversAndProgress() {
+  recentsLoading = true;
+  bool showingLoading = false;
+  {
+    // Same decode scope and framebuffer loan as loadRecentCovers(); the theme homes
+    // differ only in that each slot has its own thumbnail height.
+    SdCardFontSystem::CoverDecodeScope fonts(sdFontSystem, renderer);
+    for (size_t i = 0; i < recentBooks.size(); ++i) {
+      RecentBook& book = recentBooks[i];
+      if (!FsHelpers::hasReflowableBookExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) continue;
+      const int height = ledgerHome     ? LedgerHome::coverHeightFor(i)
+                         : calendarHome ? CalendarHome::COVER_HEIGHT
+                         : shelfHome    ? ShelfHome::coverHeightFor(renderer, i)
+                                        : TodayHome::COVER_HEIGHT;
+      if (!book.coverBmpPath.empty() && Storage.exists(UITheme::getCoverThumbPath(book.coverBmpPath, height).c_str()))
+        continue;
+      if (Txt::isTxtOrMd(book.path) && Txt::findCompanionCoverImage(book.path).empty()) {
+        book.coverBmpPath.clear();
+        continue;
+      }
+      if (!showingLoading) {
+        showingLoading = true;
+        GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+        freeCoverBuffer();
+        coverRendered = false;
+        fonts.releaseFonts();
+      }
+      GfxRenderer::FrameBufferLoan loan(renderer);
+      loadRecentCover(book, height);
+    }
+  }
+  if (ledgerHome) {
+    ledgerHome->loadProgress(recentBooks);
+  } else if (calendarHome) {
+    calendarHome->loadProgress(recentBooks);
+  } else if (shelfHome) {
+    shelfHome->loadProgress(recentBooks);
+  } else {
+    todayHome->loadProgress();
+  }
+  recentsLoaded = true;
+  recentsLoading = false;
+}
+
+void HomeActivity::renderThemeHome() {
+  // Same order as indexToMenuItem(); the library slot shows Plugins or OPDS.
+  std::array<homeui::Tool, LedgerHome::MAX_TOOLS> tools{};
+  int toolCount = 0;
+  tools[toolCount++] = {tr(STR_HOME_TOOL_FILES), Folder};
+  tools[toolCount++] = {tr(STR_HOME_TOOL_LIBRARY), Library};
+  if (slotItem() != HomeMenuItem::NONE) {
+    tools[toolCount++] = {slotItem() == HomeMenuItem::PLUGINS ? tr(STR_PLUGINS) : tr(STR_HOME_TOOL_OPDS), Blocks};
+  }
+  tools[toolCount++] = {tr(STR_HOME_TOOL_TRANSFER), Transfer};
+  tools[toolCount++] = {tr(STR_HOME_TOOL_SETTINGS), Settings};
+  if (ledgerHome) {
+    ledgerHome->render(renderer, recentBooks, tools.data(), toolCount, selectorIndex);
+  } else if (calendarHome) {
+    calendarHome->render(renderer, recentBooks, tools.data(), toolCount, selectorIndex);
+  } else if (shelfHome) {
+    shelfHome->render(renderer, recentBooks, tools.data(), toolCount, selectorIndex);
+  } else {
+    todayHome->render(renderer, recentBooks, tools.data(), toolCount, selectorIndex);
+  }
+
+  const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
+                                            tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  const bool clean = (cleanInitialRefresh && !firstRenderDone) || (calendarHome && calendarHome->takeHourTurn());
+  renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+
+  // Covers and progress load after the first paint so home appears at once.
+  if (!firstRenderDone) {
+    firstRenderDone = true;
+    requestUpdate();
+  } else if (!recentsLoaded && !recentsLoading) {
+    loadThemeHomeCoversAndProgress();
+    requestUpdate();
   }
 }
 

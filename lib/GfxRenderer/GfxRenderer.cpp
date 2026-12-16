@@ -19,6 +19,7 @@
 #include <TtfEpdFont.h>
 #include <Utf8.h>
 
+#include <cmath>
 #include <algorithm>
 #include <cstring>
 
@@ -1777,6 +1778,49 @@ void GfxRenderer::fillRoundedRect(const int x, const int y, const int width, con
   if (roundBottomLeft) {
     fillArcTemplated(maxRadius, x + maxRadius, y + height - maxRadius - 1, -1, 1, color);
   }
+}
+
+namespace {
+// Calls span(dx, dy, width) for each row run of the ring between a circle of
+// diameter d and one of diameter d - 2 * thickness inside it, relative to the
+// square's top-left. A thickness of d / 2 or more gives a solid disc.
+template <typename Span>
+void forEachCircleSpan(const int d, const int thickness, Span span) {
+  const float outer = static_cast<float>(d) / 2.0f;
+  const float inner = outer - static_cast<float>(thickness);
+  const auto half = [](const float r, const float dy) {
+    const float h2 = r * r - dy * dy;
+    return h2 > 0.0f ? std::sqrt(h2) : -1.0f;
+  };
+  for (int row = 0; row < d; ++row) {
+    const float dy = static_cast<float>(row) + 0.5f - outer;
+    const float ho = half(outer, dy);
+    if (ho < 0.0f) continue;
+    const int x0 = static_cast<int>(std::lround(outer - ho));
+    const int x1 = static_cast<int>(std::lround(outer + ho));  // exclusive
+    if (x1 <= x0) continue;
+    const float hi = inner > 0.0f ? half(inner, dy) : -1.0f;
+    const int i0 = hi < 0.0f ? x1 : static_cast<int>(std::lround(outer - hi));
+    const int i1 = hi < 0.0f ? x1 : static_cast<int>(std::lround(outer + hi));
+    if (i0 >= i1) {
+      span(x0, row, x1 - x0);
+    } else {
+      if (i0 > x0) span(x0, row, i0 - x0);
+      if (x1 > i1) span(i1, row, x1 - i1);
+    }
+  }
+}
+}  // namespace
+
+void GfxRenderer::fillCircle(const int x, const int y, const int diameter, const Color color) const {
+  drawCircle(x, y, diameter, diameter, color);
+}
+
+void GfxRenderer::drawCircle(const int x, const int y, const int diameter, const int lineWidth,
+                             const Color color) const {
+  if (diameter <= 0 || lineWidth <= 0 || color == Color::Clear) return;
+  forEachCircleSpan(diameter, lineWidth,
+                    [&](const int dx, const int dy, const int w) { fillRectDither(x + dx, y + dy, w, 1, color); });
 }
 
 void GfxRenderer::drawImage(const uint8_t bitmap[], const int x, const int y, const int width, const int height) const {
