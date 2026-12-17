@@ -374,7 +374,7 @@ void CalendarHome::drawMonth(const GfxRenderer& renderer, const Rect rect, const
     if (m > 0) {
       fillDot(renderer, cx, cy, disc, dayColor(m));
     } else if (d < today) {
-      drawRing(renderer, cx, cy, disc, THIN_LINE, Color::DarkerGray);
+      drawRing(renderer, cx, cy, disc, THIN_LINE, Color::DarkGray);
     }
     if (d == today) {
       drawRing(renderer, cx, cy, disc + 8, 2, Color::Black);
